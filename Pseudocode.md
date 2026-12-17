@@ -25,7 +25,7 @@ Policy prices, household distributions, risk-preference and loss-aversion parame
 
 Outputs include agreement and funding trajectories, final household states, valid LLM responses, error records, and summaries across replications. Household-level validation is outside the scope of this pseudocode.
 
-## Simulation procedure
+## Integrated simulation procedure
 
 ```text
 FOR each experimental setting:
@@ -117,8 +117,81 @@ FOR each experimental setting:
                     Add the interaction to Requests.
 
                 FOR each request:
-                    Conduct the three-stage interaction described below.
-                    Validate the response and apply error handling.
+                    CONFORMITY
+                        Stage 1 — Focal resident inquiry:
+                            Describe the resident as getting along well with neighbors
+                            and considering their views when making decisions.
+                            Supply original area, household income, available budget,
+                            required payment, and current decision.
+                            Generate an inquiry asking neighbors for decisions and reasons.
+
+                        Stage 2 — Neighbor responses:
+                            Supply selected neighbors' attributes and current decisions.
+                            Generate first-person responses with decisions and brief reasons.
+                            Represent supportive and opposing views faithfully.
+
+                        Stage 3 — Focal resident decision:
+                            Reassess participation using own attributes and neighbor responses.
+                            Economic feasibility does not require agreement.
+                            Moderate financial constraints do not necessarily exclude support.
+                            Potential financing may be considered, while current resources
+                            remain the primary basis for the decision.
+                            Generate a binary decision and brief explanation.
+
+                    SOCIAL COMPARISON
+                        Stage 1 — Focal resident inquiry:
+                            Describe a somewhat competitive relationship with neighbors
+                            and concern about relative circumstances.
+                            Supply original area, candidate option, and required payment.
+                            Generate an inquiry about neighbors' original dwellings
+                            and housing choices.
+
+                        Stage 2 — Neighbor responses:
+                            Supply attributes, decisions, original areas, and candidate areas.
+                            Agreeing neighbors describe original and selected dwellings.
+                            Disagreeing neighbors describe original and available dwellings,
+                            making clear that they have not agreed to participate.
+                            Allow a brief reason for each current decision.
+
+                        Stage 3 — Focal resident decision:
+                            Supply original-area and additional-area prices,
+                            and existing- and new-build housing market prices.
+                            Ask the resident to estimate and compare potential gains.
+                            For agreeing residents, use selected dwelling options.
+                            For disagreeing residents, use original-size dwellings.
+                            Apply the same financial guidance used for conformity.
+                            Generate a binary decision and brief explanation.
+
+                    Assemble the completed interaction as JSON:
+                        neighbors: neighbor responses
+                        decision: "agree" or "disagree"
+                        reason: focal resident's explanation
+
+                    IF a valid saved response exists:
+                        Load it without repeating the completed task.
+                    ELSE:
+                        Allow up to four attempts.
+                        Between unsuccessful attempts, wait 4, 8, and 16 seconds.
+
+                        Accept a JSON object or a single-object JSON array
+                        containing a valid binary decision and no truncation flag.
+                        Retain the explanation when available.
+
+                        Exclude malformed JSON, missing or invalid decision fields,
+                        contradictory decision values, and incomplete or truncated
+                        outputs that cannot provide a valid decision.
+
+                        Use the explicit decision field; do not automatically assess
+                        semantic consistency between the decision and its explanation.
+
+                        Record API failures and invalid responses separately.
+                        Stop further requests for non-retryable errors,
+                        including authentication or insufficient-balance errors.
+                        Save valid responses to support resumption.
+
+                    IF no valid response is available:
+                        Retain the household's current decision.
+                        Do not classify a failed response as disagreement.
 
                 FOR each valid final LLM decision:
                     IF decision = disagree:
@@ -131,14 +204,11 @@ FOR each experimental setting:
                         otherwise adopt the discussion option.
                         HousingPayment[i] ← adopted option's payment
 
-                Do not accumulate exit inertia or impose a re-entry gate.
-
+    
             COLLECTIVE OUTCOMES
             AgreementRate[t] ← agreeing households / N
             ResidentContributions[t] ←
                 sum of participating households' housing payments
-            Exclude parking payments.
-            Do not assign contributions to disagreeing households.
 
             TotalFloorArea[t] ←
                 sum of floor areas of all residents' selected housing schemes
@@ -158,121 +228,29 @@ FOR each experimental setting:
 
         Save replication-level final outcomes and trajectories.
 
-    Summarize outcomes across 30 replications.
-```
+    Calculate mean trajectories and final-outcome means.
+    Calculate sample standard deviations across replications.
+    Calculate confidence intervals where required.
+    Define shaded intervals explicitly in figure captions.
 
-## Three-stage live LLM interaction
+    For aggregate outcome validation:
+        Compare simulated means with observed aggregate values.
+        AbsoluteError ← |SimulatedMean − ObservedValue|
+        RelativeAbsoluteError ← AbsoluteError / ObservedValue
+        AgreementScore ← 1 − RelativeAbsoluteError
+        Calculate 95% confidence intervals for simulated means.
 
-```text
-CONFORMITY
-    Stage 1 — Focal resident inquiry:
-        Describe the resident as getting along well with neighbors
-        and considering their views when making decisions.
-        Supply original area, household income, available budget,
-        required payment, and current decision.
-        Generate an inquiry asking neighbors for decisions and reasons.
+    For network comparisons:
+        Perform tests separately for each scenario and outcome.
+        Assess normality with Shapiro–Wilk tests.
+        Assess variance homogeneity with the Levene test.
+        IF both assumptions are satisfied:
+            Apply one-way ANOVA.
+        ELSE:
+            Apply the Kruskal–Wallis test.
+        Report means, sample standard deviations, and p-values.
 
-    Stage 2 — Neighbor responses:
-        Supply selected neighbors' attributes and current decisions.
-        Generate first-person responses with decisions and brief reasons.
-        Represent supportive and opposing views faithfully.
+    Export replication-level results, summary tables, and figures.
 
-    Stage 3 — Focal resident decision:
-        Reassess participation using own attributes and neighbor responses.
-        Economic feasibility does not require agreement.
-        Moderate financial constraints do not necessarily exclude support.
-        Potential financing may be considered, while current resources
-        remain the primary basis for the decision.
-        Generate a binary decision and brief explanation.
-
-SOCIAL COMPARISON
-    Stage 1 — Focal resident inquiry:
-        Describe a somewhat competitive relationship with neighbors
-        and concern about relative circumstances.
-        Supply original area, candidate option, and required payment.
-        Generate an inquiry about neighbors' original dwellings
-        and housing choices.
-
-    Stage 2 — Neighbor responses:
-        Supply attributes, decisions, original areas, and candidate areas.
-        Agreeing neighbors describe original and selected dwellings.
-        Disagreeing neighbors describe original and available dwellings,
-        making clear that they have not agreed to participate.
-        Allow a brief reason for each current decision.
-
-    Stage 3 — Focal resident decision:
-        Supply original-area and additional-area prices,
-        and existing- and new-build housing market prices.
-        Ask the resident to estimate and compare potential gains.
-        For agreeing residents, use selected dwelling options.
-        For disagreeing residents, use original-size dwellings.
-        Apply the same financial guidance used for conformity.
-        Generate a binary decision and brief explanation.
-
-For either mechanism, assemble the completed interaction as JSON:
-    neighbors: neighbor responses
-    decision: "agree" or "disagree"
-    reason: focal resident's explanation
-
-Use live LLM interactions; do not replace social decisions with draws
-from a previously sampled conditional probability table.
-```
-
-## Response validation and error handling
-
-```text
-FOR each interaction task:
-    IF a valid saved response exists:
-        Load it without repeating the completed task.
-    ELSE:
-        Allow up to four attempts.
-        Between unsuccessful attempts, wait 4, 8, and 16 seconds.
-
-        Accept a JSON object or a single-object JSON array
-        containing a valid binary decision and no truncation flag.
-        Retain the explanation when available.
-
-        Exclude malformed JSON, missing or invalid decision fields,
-        contradictory decision values, and incomplete or truncated
-        outputs that cannot provide a valid decision.
-
-        Use the explicit decision field; do not automatically assess
-        semantic consistency between the decision and its explanation.
-
-        Record API failures and invalid responses separately.
-        Stop further requests for non-retryable errors,
-        including authentication or insufficient-balance errors.
-        Save valid responses to support resumption.
-
-    IF no valid response is available:
-        Retain the household's current decision.
-        Do not classify a failed response as disagreement.
-```
-
-## Statistical summaries
-
-```text
-Calculate mean trajectories and final-outcome means.
-Calculate sample standard deviations across replications.
-Calculate confidence intervals where required.
-Define shaded intervals explicitly in figure captions.
-
-For aggregate outcome validation:
-    Compare simulated means with observed aggregate values.
-    AbsoluteError ← |SimulatedMean − ObservedValue|
-    RelativeAbsoluteError ← AbsoluteError / ObservedValue
-    AgreementScore ← 1 − RelativeAbsoluteError
-    Calculate 95% confidence intervals for simulated means.
-
-For network comparisons:
-    Perform tests separately for each scenario and outcome.
-    Assess normality with Shapiro–Wilk tests.
-    Assess variance homogeneity with the Levene test.
-    IF both assumptions are satisfied:
-        Apply one-way ANOVA.
-    ELSE:
-        Apply the Kruskal–Wallis test.
-    Report means, sample standard deviations, and p-values.
-
-Export replication-level results, summary tables, and figures.
+END FOR experimental settings
 ```
